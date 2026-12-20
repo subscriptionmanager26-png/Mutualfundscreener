@@ -1,0 +1,7 @@
+screener_wide.csv.gz: 8815
+holdings_latest.csv.gz: 0
+portfolio_metrics_12m.csv.gz: 0
+scheme_master.csv.gz: 19355
+screener_wide max(as_of_date): 2026-12-20
+holdings max(as_of): NULL
+portfolio_metrics_snapshot distinct metrics: (none)
