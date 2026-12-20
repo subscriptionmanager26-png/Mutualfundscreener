@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from datetime import date, timedelta
+from pathlib import Path
 
 import typer
 
@@ -24,6 +26,7 @@ from mfscreener.db import (
 from mfscreener.jobs.benchmarks_risk import compute_risk_and_ranks, sync_benchmarks
 from mfscreener.jobs.compute_returns import compute_returns_and_screener
 from mfscreener.jobs.holdings_enrich import sync_holdings_for_active_families
+from mfscreener.jobs.publish_pack import publish_pack
 
 app = typer.Typer(help="MF Screener batch jobs (AMFI ingest, compute, enrich)")
 
@@ -199,6 +202,26 @@ def catch_up_cmd(
 def run_nightly() -> None:
     """Alias for `catch-up`."""
     catch_up_cmd(skip_compute=False)
+
+
+@app.command("publish-pack")
+def publish_pack_cmd(
+    out_dir: str = typer.Option("/tmp/mf-agent-pack", "--out-dir"),
+    skip_upload: bool = typer.Option(False, "--skip-upload", help="Build only; do not upload to R2"),
+    skip_nav: bool = typer.Option(False, "--skip-nav", help="Main pack only (no NAV shards)"),
+) -> None:
+    """Build gzip agent data pack (SQLite) and upload to Cloudflare R2 when configured."""
+    run_migrations()
+    summary: dict | None = None
+
+    def _fn() -> dict:
+        nonlocal summary
+        summary = publish_pack(Path(out_dir), skip_upload=skip_upload, skip_nav=skip_nav)
+        return summary
+
+    _run_job("publish_pack", _fn)
+    if summary is not None:
+        typer.echo(json.dumps(summary, separators=(",", ":")))
 
 
 if __name__ == "__main__":
