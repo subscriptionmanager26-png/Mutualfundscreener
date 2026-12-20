@@ -16,6 +16,14 @@ The Cloud Agent environment for this repo boots from a snapshot that already con
   ```
 
   `catch-up` backfills only the NAV gap since the stored watermark (`pipeline_state.history_complete_through`), pulls today's `NAVAll.txt` and the latest TER workbook, then recomputes every metric. The gap grows with the snapshot's age; a month takes about a minute.
+
+  After catch-up, publish the read-only agent data pack (gzip SQLite + NAV shards) for tools that cannot use Postgres directly:
+
+  ```bash
+  .venv/bin/mf-job publish-pack
+  ```
+
+  When Cloudflare R2 credentials are set, objects are uploaded under `R2_PREFIX` (default `agent-data/v1`). Without R2 env vars the pack is built under `/tmp/mf-agent-pack` only.
 - Writes made during a run are discarded with the VM. Persist results by committing reports, opening a PR, or posting them elsewhere.
 - To move the baked data forward, run `mf-job catch-up` in an agent, take a new environment snapshot, build from it, and save the environment.
 
@@ -44,6 +52,15 @@ mf-job first-cut        # full 2006→today AMFI backfill; several hours
 | `mf-job compute-returns` | Returns + TER → `screener_wide` |
 | `mf-job sync-benchmarks` | Index-fund proxies for Nifty 50/100/500, Midcap 150, Smallcap 250 |
 | `mf-job compute-risk` | Volatility, drawdown, Sharpe, Sortino, beta, alpha, category ranks |
+| `mf-job publish-pack` | Agent data pack (`mf.sqlite.gz`, NAV shards, `manifest.json`) → R2 when configured |
+
+## Agent data pack
+
+`mf-job publish-pack` exports `screener_wide` and `scheme_master` into `mf.sqlite.gz`, ten years of active-scheme NAV history into `nav/00.sqlite.gz` … `nav/63.sqlite.gz` (shard = `scheme_code % 64`), and a `manifest.json` with SHA-256 hashes. Upload uses S3-compatible SigV4 against Cloudflare R2.
+
+Environment variables (all required for upload): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Optional `R2_PREFIX` (default `agent-data/v1`). Flags: `--out-dir`, `--skip-upload`, `--skip-nav`.
+
+Cloud Agent environment install should run `.venv/bin/mf-job publish-pack` after `mf-job catch-up`.
 
 ## Metrics in `screener_wide`
 
